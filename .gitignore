@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+database/*
+!database/chroma_db/
+database/chroma_db/*
+!database/chroma_db/.gitkeep
+resultats_test_seuil.csv
