@@ -1,0 +1,54 @@
+message;intention
+Bonjour;salutation
+bjr;salutation
+slt;salutation
+Bonsoir !;salutation
+Bonjuor;salutation
+Salut, ça va ?;politesse
+cv;politesse
+comment ça va;politesse
+Comment tu vas ?;politesse
+merci;merci
+Merci beaucoup;merci
+mrc;merci
+Peux-tu me conseiller une formation ?;orientation
+Je suis intéressé par la programmation et la data;orientation
+Je veux devenir développeur;orientation
+Quel métier me convient ?;orientation
+Je souhaite devenir designer;orientation
+Quelle formation choisir ?;orientation
+réinitialiser;reinitialisation
+recommencer la conversation;reinitialisation
+Comment je m'inscris à la CMC ?;secretariat
+Quels sont les frais d'inscription en Réseaux et Systèmes ?;secretariat
+Y a-t-il des bourses d'études à la CMC ?;secretariat
+Quel est le prix de la formation Design Graphique ?;secretariat
+Quelles sont les conditions d'admission en Intelligence Artificielle ?;secretariat
+Quelle est l'adresse du centre ?;secretariat
+Quel est le numéro de téléphone du secrétariat ?;secretariat
+Quelle est la durée de la formation Design Graphique ?;secretariat
+Quels sont les débouchés de la filière Intelligence Artificielle ?;question
+Quelles compétences sont développées en filière Développement Mobile ?;question
+Quelles sont les filières du pôle Design ?;question
+Quels modules compose le programme de Développement Fullstack ?;question
+Quelles compétences sont enseignées en Réseaux et Systèmes ?;question
+Que forme le pôle Infrastructure Digitale ?;question
+Que fait un Data Analyst ?;question
+Quels langages de programmation sont enseignés en intelligence artificielle ?;question
+Que forme la filière Design Graphique ?;question
+Quels métiers peut-on exercer après une formation en développement mobile ?;question
+Quel est le salaire moyen d'un développeur mobile ?;question
+Quelle est la différence entre le pôle Design et le pôle Digital ?;question
+Quels sont les métiers du cloud ?;question
+Quelle formation pour faire de la cybersécurité ?;question
+Que trouve-t-on dans le programme de Python ?;question
+Quelle est la recette de la pizza margherita ?;hors_sujet
+Quel temps fera-t-il demain à Paris ?;hors_sujet
+Qui a remporté la Coupe du monde de football en 2018 ?;hors_sujet
+Comment réparer une chambre à air de vélo ?;hors_sujet
+Quel est le meilleur film de science-fiction de tous les temps ?;hors_sujet
+Je veux une formation en cuisine;hors_sujet
+Quel est le meilleur restaurant de Rabat ?;hors_sujet
+Combien font 7 fois 8 ?;hors_sujet
+Raconte-moi une blague;hors_sujet
+Quelle est la capitale du Japon ?;hors_sujet

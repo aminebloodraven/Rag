@@ -1,0 +1,10 @@
+# Versions testées sur Windows 11 (Python 3.12)
+streamlit==1.69.0
+chromadb==1.5.9
+sentence-transformers==6.3.0
+langchain-text-splitters==1.2.0
+pypdf==6.17.0
+python-docx==1.2.0
+requests==2.34.2
+numpy==2.5.4
+# Torch : installer la version CPU (voir INSTALLER.bat), sinon l'installation est très lourde.
