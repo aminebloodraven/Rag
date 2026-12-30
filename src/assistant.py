@@ -8,6 +8,8 @@ Pour chaque message :
 4. question : recherche RAG, contrôle de pertinence, puis LLM ;
 5. si la réponse n'est pas dans les documents : refus clair, sans invention.
 """
+import re
+
 import config
 from src import dialogue, llm, nlu, rag
 from src.rag import ErreurEmbedding, ErreurIndex
@@ -28,7 +30,7 @@ MESSAGE_REINIT = "La conversation a été réinitialisée."
 
 def nouvel_etat():
     """État conservé pendant la session (dialogue en cours)."""
-    return {"dialogue": dialogue.nouveau_dialogue()}
+    return {"dialogue": dialogue.nouveau_dialogue(), "filiere": None}
 
 
 def reponse(texte, intention, confiance=None, sources=None, erreur=False):
@@ -56,11 +58,12 @@ def formater_sources(passages):
             "filiere": p.get("filiere") or "Pôle entier",
             "section": p.get("section") or None,
             "similarite": p.get("similarite"),
+            "extrait": p["texte"],
         })
     return sources
 
 
-def repondre_depuis_documents(question_recherche, verifier_termes=True):
+def repondre_depuis_documents(question_recherche, verifier_termes=True, reglages=None):
     """
     Pipeline RAG complet. Renvoie une réponse (dict) prête à afficher.
     verifier_termes=False pour le dialogue d'orientation (texte libre de l'utilisateur).
@@ -83,9 +86,10 @@ def repondre_depuis_documents(question_recherche, verifier_termes=True):
                      + ", ".join(absents) + ".")
             return reponse(texte, "refus", confiance=meilleure)
 
-    utiles = [p for p in passages if p["similarite"] >= config.SEUIL_SIMILARITE]
+    utiles = [p for p in passages
+              if p["similarite"] >= config.SEUIL_SIMILARITE - config.MARGE_SIMILARITE]
     try:
-        texte = llm.generer_reponse(question_recherche, utiles)
+        texte = llm.generer_reponse(question_recherche, utiles, reglages)
     except llm.ErreurLLM as erreur:
         return reponse(str(erreur), "erreur", confiance=meilleure, erreur=True)
 
@@ -114,7 +118,7 @@ def _demarrer_orientation(etat):
     return reponse(texte, "orientation")
 
 
-def _continuer_dialogue(message, etat):
+def _continuer_dialogue(message, etat, reglages):
     dial = etat["dialogue"]
     termine = dialogue.enregistrer_reponse(dial, message)
     if not termine:
@@ -130,7 +134,7 @@ def _continuer_dialogue(message, etat):
                  + ", ".join(filieres) + ". Dites-moi celle qui vous intéresse pour aller plus loin.")
         return reponse(texte, "orientation", erreur=not filieres)
 
-    resultat = repondre_depuis_documents(requete, verifier_termes=False)
+    resultat = repondre_depuis_documents(requete, verifier_termes=False, reglages=reglages)
     if limite:
         resultat["texte"] = resultat["texte"] + "\n\n" + limite
     resultat["intention"] = "orientation"
@@ -144,14 +148,27 @@ def _filieres_disponibles():
         return []
 
 
-def traiter_message(message, etat):
+SUITE = re.compile(r"^(et\b|aussi\b)|\b(cette filiere|la filiere|ses|son|sa|elle)\b")
+
+
+def completer_question(message, etat):
+    """« Et ses débouchés ? » reprend la dernière filière citée dans la conversation."""
+    citees = nlu.detecter_filieres(message, _filieres_disponibles())
+    if citees:
+        etat["filiere"] = citees[-1]
+    elif etat.get("filiere") and SUITE.search(nlu.normaliser(message)):
+        return f"{message} (filière {etat['filiere']})"
+    return message
+
+
+def traiter_message(message, etat, reglages=None):
     """Point d'entrée unique utilisé par l'interface."""
     message = (message or "").strip()
     if etat["dialogue"]["actif"]:
         if nlu.detecter_intention(message) == "reinitialisation":
             dialogue.terminer(etat["dialogue"])
             return reponse(MESSAGE_REINIT, "reinitialisation")
-        return _continuer_dialogue(message, etat)
+        return _continuer_dialogue(message, etat, reglages)
 
     intention = nlu.detecter_intention(message)
     if intention == "vide":
@@ -170,4 +187,4 @@ def traiter_message(message, etat):
         return reponse(MESSAGE_HORS_SUJET, "hors_sujet")
     if intention == "orientation":
         return _demarrer_orientation(etat)
-    return repondre_depuis_documents(message)
+    return repondre_depuis_documents(completer_question(message, etat), reglages=reglages)

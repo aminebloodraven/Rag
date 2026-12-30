@@ -3,7 +3,9 @@ RAG : lecture des documents, découpage, recherche dans ChromaDB
 et contrôle de couverture (la réponse est-elle vraiment dans les passages ?).
 """
 import json
+import math
 import re
+from collections import Counter
 from functools import lru_cache
 
 from docx import Document
@@ -38,11 +40,6 @@ MOTS_IGNORES = {
     "plus", "apres", "exercer", "afin", "chez", "sur", "sous", "vers", "autre",
     "meilleur", "tous", "temps", "demain", "faire", "donne", "dire", "savoir",
     "enseignees", "enseignes", "enseigne", "enseigner", "enseignent",   # verbes génériques
-    # formules de conversation : elles ne désignent aucune information à chercher
-    "quoi", "bonjour", "bonsoir", "salut", "merci", "plait", "veux", "voudrais", "aimerais",
-    "souhaite", "apprendre", "connaitre", "infos", "information", "informations", "parle",
-    "parler", "explique", "expliquer", "propose", "proposes", "proposez", "proposent",
-    "proposees", "liste", "existe", "existent", "disponibles",
 }
 
 
@@ -186,15 +183,55 @@ def rechercher(question, nb=config.NB_PASSAGES, filieres=None):
     modele = charger_modele_embedding()
     collection = ouvrir_collection()
     vecteur = modele.encode("query: " + question).tolist()
-    kwargs = {"query_embeddings": [vecteur], "n_results": nb}
+    ou = None
     if filieres:
-        kwargs["where"] = ({"filiere": filieres[0]} if len(filieres) == 1
-                           else {"filiere": {"$in": list(filieres)}})
-    resultat = collection.query(**kwargs)
-    passages = []
-    for texte, meta, distance in zip(resultat["documents"][0], resultat["metadatas"][0], resultat["distances"][0]):
-        passages.append({**meta, "texte": texte, "similarite": round(1 - distance, 4)})
-    return passages
+        ou = ({"filiere": filieres[0]} if len(filieres) == 1
+              else {"filiere": {"$in": list(filieres)}})
+    total = collection.count()
+    resultat = collection.query(query_embeddings=[vecteur], n_results=total, where=ou)
+    candidats = [{**meta, "texte": texte, "similarite": round(1 - distance, 4)}
+                 for texte, meta, distance in zip(resultat["documents"][0], resultat["metadatas"][0],
+                                                  resultat["distances"][0])]
+    return fusionner(question, candidats, nb)
+
+
+def _mots(texte):
+    """Mots utiles, ramenés à leurs 6 premières lettres (tolère pluriels et conjugaisons)."""
+    return [m[:6] for m in re.findall(r"[a-z0-9]+", sans_accent(texte))
+            if len(m) >= 3 and m not in MOTS_IGNORES]
+
+
+def scores_mots_cles(question, textes):
+    """Score BM25 de chaque texte pour les mots de la question."""
+    documents = [Counter(_mots(t)) for t in textes]
+    moyenne = sum(sum(d.values()) for d in documents) / max(len(documents), 1) or 1
+    scores = [0.0] * len(documents)
+    for mot in set(_mots(question)):
+        presents = sum(1 for d in documents if mot in d)
+        if not presents:
+            continue
+        rarete = math.log(1 + (len(documents) - presents + 0.5) / (presents + 0.5))
+        for i, d in enumerate(documents):
+            f = d[mot]
+            scores[i] += rarete * f * 2.5 / (f + 1.5 * (0.25 + 0.75 * sum(d.values()) / moyenne))
+    return scores
+
+
+def fusionner(question, candidats, nb):
+    """
+    Recherche hybride : combine le classement sémantique (l'ordre reçu) et le classement
+    par mots-clés (Reciprocal Rank Fusion). Le meilleur passage sémantique reste en tête.
+    """
+    if not candidats:
+        return []
+    scores = scores_mots_cles(question, [texte_pour_embedding(c) for c in candidats])
+    par_mots = sorted((i for i in range(len(candidats)) if scores[i] > 0), key=lambda i: -scores[i])
+    total = {i: 1 / (60 + i) for i in range(min(config.NB_CANDIDATS, len(candidats)))}
+    for rang, i in enumerate(par_mots[:config.NB_CANDIDATS]):
+        total[i] = total.get(i, 0) + 1 / (60 + rang)
+    ordre = sorted(total, key=lambda i: -total[i])
+    ordre.remove(0)
+    return [candidats[i] for i in [0] + ordre][:nb]
 
 
 def lister_filieres():

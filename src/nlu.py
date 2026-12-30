@@ -27,8 +27,6 @@ REMERCIEMENTS = {"merci"}
 
 # Mots du domaine CMC : si aucun n'apparaît, la question est hors sujet
 MOTS_DOMAINE = {
-    "filieres", "poles", "metiers", "formation", "formations", "modules", "competences",
-    "debouches", "programmes",
     "cmc", "tamesna", "pole", "filiere", "metier", "debouche", "competence",
     "module", "programme", "objectif", "presentation", "digital", "design", "developpement",
     "developpeur", "infrastructure", "intelligence", "artificielle", "ia", "reseau", "systeme",

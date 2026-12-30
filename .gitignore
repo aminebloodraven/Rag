@@ -1,11 +1,16 @@
+# Secrets : ne jamais versionner
 .env
 .env.*
 !.env.example
+
+# Environnement et caches
 .venv/
 __pycache__/
 *.pyc
-database/*
-!database/chroma_db/
-database/chroma_db/*
-!database/chroma_db/.gitkeep
+
+# Index et résultats générés
+database/
 resultats_test_seuil.csv
+
+# Cles et secrets Streamlit
+.streamlit/secrets.toml

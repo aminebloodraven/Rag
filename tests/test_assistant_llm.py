@@ -102,162 +102,100 @@ class TestOrchestration(unittest.TestCase):
         self.assertFalse(self.etat["dialogue"]["actif"])
 
 
-class TestGroq(unittest.TestCase):
-    """Tests de l'intégration Groq avec des réponses simulées (aucun appel réel, aucune clé réelle)."""
-    CLE_FACTICE = "gsk_TEST_NE_PAS_UTILISER_0000"
+class TestModes(unittest.TestCase):
+    """Mode 0 (local) et mode 1 (API) avec des réponses simulées : aucun appel réel."""
+    CLE = "cle_FACTICE_0000"
 
-    def setUp(self):
-        self.mode = mock.patch.object(config, "FOURNISSEUR_LLM", "groq")
-        self.mode.start()
-        self.env = mock.patch.dict("os.environ", {config.VARIABLE_CLE_API: self.CLE_FACTICE})
-        self.env.start()
-
-    def tearDown(self):
-        self.env.stop()
-        self.mode.stop()
+    def api(self, fournisseur="groq", **kw):
+        return llm.Reglages(mode=1, fournisseur=fournisseur, modele="m", cle=self.CLE, **kw)
 
     @staticmethod
-    def reponse_http(code, contenu=None, entetes=None):
+    def http(data, code=200, entetes=None):
         faux = mock.Mock(status_code=code, headers=entetes or {})
-        faux.json.return_value = {"choices": [{"message": {"content": contenu or ""}}]}
+        faux.json.return_value = data
         return faux
 
-    def test_cle_absente_message_clair_sans_appel(self):
-        with mock.patch.dict("os.environ", {}, clear=True), \
-             mock.patch.object(llm.requests, "post") as post:
-            ok, message = llm.verifier_llm()
-            with self.assertRaises(llm.ErreurLLM) as contexte:
-                llm.generer_reponse("q", [PASSAGE_BON])
-        post.assert_not_called()
-        self.assertFalse(ok)
-        self.assertIn("GROQ_API_KEY", message)
-        self.assertIn("GROQ_API_KEY", str(contexte.exception))
+    OPENAI = {"choices": [{"message": {"content": "ok"}}]}
 
-    def test_verifier_llm_sans_appel_reseau(self):
-        with mock.patch.object(llm.requests, "post") as post, \
-             mock.patch.object(llm.requests, "get") as get:
-            ok, _ = llm.verifier_llm()
-        post.assert_not_called()
-        get.assert_not_called()
-        self.assertTrue(ok)
+    def appeler(self, reglages, data):
+        with mock.patch.object(llm.requests, "post", return_value=self.http(data)) as post:
+            texte = llm.generer_reponse("q", [PASSAGE_BON], reglages)
+        return texte, post.call_args
 
-    def test_reponse_reussie(self):
-        with mock.patch.object(llm.requests, "post", return_value=self.reponse_http(200, "Le pôle Design forme des graphistes.")):
-            texte = llm.generer_reponse("Que forme le pôle Design ?", [PASSAGE_BON])
-        self.assertEqual(texte, "Le pôle Design forme des graphistes.")
+    def test_mode_0_appelle_ollama_sans_cle(self):
+        texte, appel = self.appeler(llm.Reglages(mode=0, modele="m"), {"message": {"content": "ok"}})
+        self.assertEqual(texte, "ok")
+        self.assertEqual(appel.args[0], config.URL_OLLAMA + "/api/chat")
+        self.assertNotIn("headers", appel.kwargs)
 
-    def test_requete_bien_formee(self):
-        with mock.patch.object(llm.requests, "post", return_value=self.reponse_http(200, "ok")) as post:
-            llm.generer_reponse("Que forme le pôle Design ?", [PASSAGE_BON])
-        corps = post.call_args.kwargs["json"]
-        entetes = post.call_args.kwargs["headers"]
-        self.assertEqual(post.call_args.args[0], config.URL_GROQ)
-        self.assertEqual(corps["model"], config.MODELE_GROQ)
-        self.assertEqual(entetes["Authorization"], "Bearer " + self.CLE_FACTICE)
-        self.assertLessEqual(corps["max_completion_tokens"], 400)
-        self.assertEqual(post.call_args.kwargs["timeout"], config.DELAI_LLM_SECONDES)
+    def test_chaque_fournisseur_compatible_openai(self):
+        for nom, infos in config.FOURNISSEURS.items():
+            if infos["format"] != "openai" or nom == "autre":
+                continue
+            _, appel = self.appeler(self.api(nom), self.OPENAI)
+            self.assertEqual(appel.args[0], infos["url"] + "/chat/completions")
+            self.assertEqual(appel.kwargs["headers"]["Authorization"], "Bearer " + self.CLE)
+            self.assertFalse(appel.kwargs["allow_redirects"])
 
-    def test_erreur_401(self):
-        with mock.patch.object(llm.requests, "post", return_value=self.reponse_http(401)):
-            with self.assertRaises(llm.ErreurLLM) as contexte:
-                llm.generer_reponse("q", [PASSAGE_BON])
-        self.assertIn("refusée", str(contexte.exception))
+    def test_format_anthropic(self):
+        texte, appel = self.appeler(self.api("anthropic"),
+                                    {"content": [{"type": "text", "text": "bonjour"}]})
+        self.assertEqual(texte, "bonjour")
+        self.assertTrue(appel.args[0].endswith("/messages"))
+        self.assertEqual(appel.kwargs["headers"]["x-api-key"], self.CLE)
+        self.assertIn("system", appel.kwargs["json"])
 
-    def test_erreur_429_limite_gratuite(self):
-        reponse = self.reponse_http(429, entetes={"retry-after": "12"})
-        with mock.patch.object(llm.requests, "post", return_value=reponse):
-            with self.assertRaises(llm.ErreurLLM) as contexte:
-                llm.generer_reponse("q", [PASSAGE_BON])
-        self.assertIn("Limite gratuite", str(contexte.exception))
-        self.assertIn("12", str(contexte.exception))
+    def test_url_personnalisee(self):
+        _, appel = self.appeler(self.api("autre", url="https://exemple.test/v1/"), self.OPENAI)
+        self.assertEqual(appel.args[0], "https://exemple.test/v1/chat/completions")
 
-    def test_timeout(self):
-        import requests
-        with mock.patch.object(llm.requests, "post", side_effect=requests.Timeout()):
-            with self.assertRaises(llm.ErreurLLM) as contexte:
-                llm.generer_reponse("q", [PASSAGE_BON])
-        self.assertIn("délai", str(contexte.exception))
-
-    def test_connexion_coupee(self):
-        import requests
-        with mock.patch.object(llm.requests, "post", side_effect=requests.ConnectionError()):
-            with self.assertRaises(llm.ErreurLLM) as contexte:
-                llm.generer_reponse("q", [PASSAGE_BON])
-        self.assertIn("connexion", str(contexte.exception))
-
-    def test_reponse_vide_ou_inattendue(self):
-        faux = mock.Mock(status_code=200, headers={})
-        faux.json.return_value = {"autre": "chose"}
-        with mock.patch.object(llm.requests, "post", return_value=faux):
-            with self.assertRaises(llm.ErreurLLM):
-                llm.generer_reponse("q", [PASSAGE_BON])
-
-    def test_la_cle_n_apparait_jamais_dans_les_messages(self):
-        import requests
-        messages = []
-        for effet in [requests.Timeout(), requests.ConnectionError()]:
-            with mock.patch.object(llm.requests, "post", side_effect=effet):
-                try:
-                    llm.generer_reponse("q", [PASSAGE_BON])
-                except llm.ErreurLLM as erreur:
-                    messages.append(str(erreur))
-        for code in [401, 429, 500]:
-            with mock.patch.object(llm.requests, "post", return_value=self.reponse_http(code)):
-                try:
-                    llm.generer_reponse("q", [PASSAGE_BON])
-                except llm.ErreurLLM as erreur:
-                    messages.append(str(erreur))
-        self.assertTrue(messages)
-        for m in messages:
-            self.assertNotIn(self.CLE_FACTICE, m)
-            self.assertNotIn("gsk_", m)
-
-
-def nouvel_etat():
-    return assistant.nouvel_etat()
-
-
-class TestOllama(unittest.TestCase):
-    def setUp(self):
-        mode = mock.patch.object(config, "FOURNISSEUR_LLM", "ollama")
-        mode.start()
-        self.addCleanup(mode.stop)
-
-
-    def test_ollama_arrete(self):
-        import requests
-        with mock.patch.object(llm.requests, "get", side_effect=requests.ConnectionError()):
-            ok, message = llm.verifier_llm()
-        self.assertFalse(ok)
-        self.assertIn("pas démarré", message)
-
-    def test_modele_non_installe(self):
-        faux = mock.Mock(status_code=200)
-        faux.json.return_value = {"models": [{"name": "autre:latest"}]}
-        with mock.patch.object(llm.requests, "get", return_value=faux):
-            ok, message = llm.verifier_llm()
-        self.assertFalse(ok)
-        self.assertIn("ollama pull", message)
-
-    def test_generation_connexion_coupee_leve_erreur_claire(self):
-        import requests
-        with mock.patch.object(llm.requests, "post", side_effect=requests.ConnectionError()):
-            with self.assertRaises(llm.ErreurLLM) as contexte:
-                llm.generer_reponse("q", [PASSAGE_BON])
-        self.assertIn("pas démarré", str(contexte.exception))
-
-    def test_generation_sans_passage_refuse_sans_appeler_ollama(self):
+    def test_cle_absente_aucun_appel(self):
         with mock.patch.object(llm.requests, "post") as post:
             with self.assertRaises(llm.ErreurLLM):
-                llm.generer_reponse("q", [])
+                llm.generer_reponse("q", [PASSAGE_BON], llm.Reglages(mode=1, modele="m"))
         post.assert_not_called()
 
-    def test_erreur_llm_affichee_comme_erreur_sans_inventer(self):
-        with mock.patch.object(rag, "rechercher", return_value=[PASSAGE_BON]), \
-             mock.patch.object(llm, "generer_reponse", side_effect=llm.ErreurLLM("Ollama arrêté.")):
-            r = assistant.traiter_message("Que forme le pôle Design ?", nouvel_etat())
-        self.assertTrue(r["erreur"])
-        self.assertEqual(r["texte"], "Ollama arrêté.")
+    def test_erreurs_claires_sans_la_cle(self):
+        import requests
+        effets = [requests.Timeout(), requests.ConnectionError()]
+        effets += [self.http({}, code) for code in (400, 401, 404, 429, 500)]
+        effets.append(self.http({"autre": 1}))
+        for effet in effets:
+            cible = ({"side_effect": effet} if isinstance(effet, Exception)
+                     else {"return_value": effet})
+            with mock.patch.object(llm.requests, "post", **cible):
+                with self.assertRaises(llm.ErreurLLM) as contexte:
+                    llm.generer_reponse("q", [PASSAGE_BON], self.api())
+            self.assertNotIn(self.CLE, str(contexte.exception))
+
+    def test_la_cle_n_apparait_pas_dans_les_reglages_affiches(self):
+        self.assertNotIn(self.CLE, repr(self.api()))
+
+    def test_liste_des_modeles(self):
+        data = {"data": [{"id": "models/b"}, {"id": "a"}]}
+        with mock.patch.object(llm.requests, "get", return_value=self.http(data)):
+            self.assertEqual(llm.lister_modeles(self.api("gemini")), ["a", "b"])
+
+
+class TestRechercheHybride(unittest.TestCase):
+
+    def test_mot_exact_remonte_et_meilleur_semantique_reste_en_tete(self):
+        base = {"pole_origine": "", "filiere": ""}
+        candidats = [dict(base, texte=f"texte général {i}") for i in range(20)]
+        candidats[18]["texte"] = "La cybersécurité protège les réseaux."
+        resultat = rag.fusionner("métiers en cybersécurité", candidats, 3)
+        self.assertIs(resultat[0], candidats[0])
+        self.assertIn(candidats[18], resultat)
+
+
+class TestQuestionsDeSuivi(unittest.TestCase):
+
+    def test_la_filiere_precedente_est_reprise(self):
+        etat = assistant.nouvel_etat()
+        with mock.patch.object(assistant, "_filieres_disponibles", return_value=["Développement Mobile"]):
+            assistant.completer_question("Parle-moi du Développement Mobile", etat)
+            question = assistant.completer_question("Et ses débouchés ?", etat)
+        self.assertIn("Développement Mobile", question)
 
 
 def nouvel_etat():
