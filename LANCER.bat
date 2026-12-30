@@ -1,8 +1,12 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-if not exist ".venv\Scripts\streamlit.exe" call INSTALLER.bat
-if not exist ".venv\Scripts\streamlit.exe" exit /b 1
+rem Installation automatique, seulement la premiere fois
+if not exist ".venv\installe.ok" call INSTALLER.bat auto
+if not exist ".venv\installe.ok" (
+  pause
+  exit /b 1
+)
 echo.
 echo   0 = modele LOCAL (Ollama, gratuit, hors ligne)
 echo   1 = API en ligne (votre cle : Groq, OpenAI, Claude, Gemini, ...)

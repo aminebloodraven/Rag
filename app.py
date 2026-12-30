@@ -5,7 +5,6 @@ Lancement : streamlit run app.py   (ou LANCER.bat)
 import hashlib
 import os
 import time
-from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -14,22 +13,12 @@ import config
 from scripts import index_documents
 from src import assistant, llm, rag
 
-st.set_page_config(page_title="CMC Intelligent Assistant", page_icon="🎓", layout="centered")
+st.set_page_config(page_title="CMC Intelligent Assistant", page_icon=":material/school:", layout="centered")
 
 st.markdown("""
 <style>
-.block-container {max-width:860px;padding-top:2.5rem;}
-.entete {background:radial-gradient(circle at 90% 0%,#4b83ff 0%,transparent 45%),
-         linear-gradient(120deg,#0f1b38,#1f4fd8);color:#fff;border-radius:22px;
-         padding:28px 30px;margin-bottom:14px;box-shadow:0 14px 34px rgba(31,79,216,.22);}
-.entete h1 {color:#fff;font-size:1.85rem;margin:0;padding:0;}
-.entete p {margin:8px 0 0;opacity:.85;}
-.badge {display:inline-block;margin:14px 8px 0 0;background:rgba(255,255,255,.16);border-radius:99px;
-        padding:4px 12px;font-size:.82rem;}
-.stButton button, .stDownloadButton button {border-radius:14px;transition:.15s;}
-.stButton button:hover {transform:translateY(-2px);box-shadow:0 6px 16px rgba(31,79,216,.16);}
-[data-testid="stChatMessage"] {border:1px solid #e3e9f7;border-radius:18px;padding:14px 16px;}
-[data-testid="stChatInput"] {border-radius:18px;}
+.block-container {max-width:760px;padding-top:2.5rem;}
+.stButton button, .stDownloadButton button {border-radius:10px;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -40,7 +29,7 @@ SUGGESTIONS = [
     (":material/explore:", "Peux-tu me conseiller une formation ?"),
 ]
 AVATARS = {"user": ":material/person:", "assistant": ":material/school:"}
-PAGES = ["💬 Discussion", "🧭 Filières"]
+PAGES = [":material/chat: Discussion", ":material/menu_book: Filières"]
 
 
 def initialiser_session():
@@ -124,7 +113,8 @@ def tester_connexion(reglages):
 
 def gestion_documents():
     statut = index_documents.statut_index()
-    with st.expander(("🟢" if statut["a_jour"] else "🟠") + " Documents et index"):
+    icone = ":material/check_circle:" if statut["a_jour"] else ":material/sync_problem:"
+    with st.expander("Documents", icon=icone):
         st.caption(statut["message"])
         if statut["date"]:
             st.caption(f"{statut['nb_passages']} passages · indexé le {statut['date']}")
@@ -154,9 +144,6 @@ def afficher_sources(sources):
                 st.markdown(f"**{s['fichier']}**")
                 st.caption(" · ".join(details))
                 st.markdown(f"> {s['extrait']}")
-                if s.get("similarite") is not None:
-                    st.progress(min(max(s["similarite"], 0.0), 1.0),
-                                text=f"Similarité {s['similarite']:.2f}")
 
 
 def traiter_et_afficher(message, reglages):
@@ -172,12 +159,8 @@ def traiter_et_afficher(message, reglages):
                 resultat = assistant.reponse(
                     f"Une erreur inattendue est survenue ({type(erreur).__name__}). "
                     "Réessayez, ou réindexez les documents.", "erreur", erreur=True)
-    detail = ""
-    if resultat["sources"]:
-        detail = f"{reglages.modele} · {time.perf_counter() - debut:.1f} s"
     st.session_state.messages.append({
-        "role": "assistant", "texte": resultat["texte"], "sources": resultat["sources"],
-        "detail": detail})
+        "role": "assistant", "texte": resultat["texte"], "sources": resultat["sources"]})
     st.rerun()
 
 
@@ -222,16 +205,13 @@ def page_filieres():
 def page_discussion(reglages):
     choix = st.session_state.pop("question_en_attente", None)
     if not st.session_state.messages and not choix:
-        st.markdown("**Par où commencer ?**")
-        colonnes = st.columns(2)
-        for i, (icone, suggestion) in enumerate(SUGGESTIONS):
-            if colonnes[i % 2].button(suggestion, icon=icone, use_container_width=True):
+        st.markdown("Posez une question ou choisissez un exemple :")
+        for icone, suggestion in SUGGESTIONS:
+            if st.button(suggestion, icon=icone, use_container_width=True):
                 choix = suggestion
     for message in st.session_state.messages:
         with st.chat_message(message["role"], avatar=AVATARS[message["role"]]):
             st.markdown(message["texte"])
-            if message.get("detail"):
-                st.caption(message["detail"])
             afficher_sources(message.get("sources"))
     message = st.chat_input("Posez votre question…") or choix
     if message:
@@ -256,12 +236,9 @@ def main():
             st.session_state.etat = assistant.nouvel_etat()
             st.rerun()
 
+    st.title(":material/school: Assistant CMC")
     mode = "Local" if reglages.mode == config.MODE_LOCAL else config.FOURNISSEURS[reglages.fournisseur]["nom"]
-    badges = [f"{reglages.mode} · {mode}", reglages.modele]
-    html = "".join(f"<span class='badge'>{escape(b)}</span>" for b in badges if b)
-    st.markdown("<div class='entete'><h1>🎓 CMC Intelligent Assistant</h1>"
-                "<p>Trouvez votre voie : pôles, filières, métiers et programmes de la CMC.</p>"
-                f"{html}</div>", unsafe_allow_html=True)
+    st.caption(f"Les filières et les métiers de la CMC, avec les sources. Mode {reglages.mode} : {mode}.")
 
     page = st.radio("Page", PAGES, key="page", horizontal=True, label_visibility="collapsed")
     if page == PAGES[1]:

@@ -13,6 +13,9 @@ cd Rag
 LANCER.bat
 ```
 
+Il suffit toujours de lancer `LANCER.bat` : `INSTALLER.bat` est appelé automatiquement
+la première fois, puis plus jamais.
+
 Au premier lancement, `LANCER.bat` installe les dépendances. Il demande ensuite le mode, puis ouvre http://localhost:8501.
 
 | Choix | Mode | Ce qu'il faut |
@@ -34,6 +37,12 @@ définir dans une variable d'environnement (`GROQ_API_KEY`, `OPENAI_API_KEY`,
 `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY`,
 `DEEPSEEK_API_KEY`). Ne la mettez jamais dans le code ni sur GitHub.
 En mode `1`, la question et les extraits trouvés sont envoyés au fournisseur choisi.
+
+## Interface
+
+- **Discussion** : poser une question, voir les sources.
+- **Filières** : parcourir les filières par pôle, puis demander les compétences ou les débouchés.
+- Panneau de gauche : choix du mode, **Tester la connexion**, documents et téléchargement de la conversation.
 
 ## Fonctionnement
 
